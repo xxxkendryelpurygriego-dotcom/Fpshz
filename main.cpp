@@ -3,8 +3,11 @@
 #include <jni.h>
 #include <time.h>
 #include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <dlfcn.h>
 
-MYMOD(net.kennedy.fpshz, FPSHz, 0.3, Kennedy)
+MYMOD(net.kennedy.fpshz, FPSHz, 0.4, Kennedy)
 
 struct Color { unsigned char r, g, b, a; };
 
@@ -62,18 +65,76 @@ static double Ahora()
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
+// Uso de CPU del juego (Android no deja leer el de todo el telefono)
+static unsigned long long TicksJuego()
+{
+    FILE* f = fopen("/proc/self/stat", "r");
+    if (!f) return 0;
+    char b[512] = {0};
+    fgets(b, sizeof(b), f);
+    fclose(f);
+    char* p = strrchr(b, ')');
+    unsigned long u = 0, k = 0;
+    if (p) sscanf(p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &u, &k);
+    return (unsigned long long)u + k;
+}
+
+// RAM usada y total del telefono, en GB
+static void LeerRam(float& usada, float& total)
+{
+    FILE* f = fopen("/proc/meminfo", "r");
+    if (!f) return;
+    char b[128];
+    long t = 0, libre = 0;
+    while (fgets(b, sizeof(b), f))
+    {
+        sscanf(b, "MemTotal: %ld", &t);
+        sscanf(b, "MemAvailable: %ld", &libre);
+    }
+    fclose(f);
+    total = t / 1048576.0f;
+    usada = (t - libre) / 1048576.0f;
+}
+
+// Nombre del chip grafico
+static const char* NombreGpu()
+{
+    typedef const unsigned char* (*GetString)(unsigned int);
+    void* gl = dlopen("libGLESv2.so", RTLD_NOW);
+    GetString get = gl ? (GetString)dlsym(gl, "glGetString") : nullptr;
+    const unsigned char* n = get ? get(0x1F01) : nullptr; // GL_RENDERER
+    return n ? (const char*)n : "?";
+}
+
+static void Linea(float y, const char* texto)
+{
+    unsigned short gxt[96];
+    AsciiToGxtChar(texto, gxt);
+    PrintString(30.0f, y, gxt);
+}
+
 DECL_HOOKv(Dibujo2D)
 {
     Dibujo2D();
 
     static double inicio = Ahora();
     static int cuadros = 0, fps = 0;
+    static int cpu = 0;
+    static float ramUsada = 0, ramTotal = 0;
+    static unsigned long long ticksAntes = TicksJuego();
+    static char gpu[48] = "";
+    if (!gpu[0]) snprintf(gpu, sizeof(gpu), "%s", NombreGpu());
     ++cuadros;
     double paso = Ahora() - inicio;
     if (paso >= 0.5)
     {
         fps = (int)(cuadros / paso + 0.5);
         cuadros = 0;
+        unsigned long long ticks = TicksJuego();
+        double seg = (ticks - ticksAntes) / (double)sysconf(_SC_CLK_TCK);
+        cpu = (int)(100.0 * seg / (paso * sysconf(_SC_NPROCESSORS_CONF)) + 0.5);
+        ticksAntes = ticks;
+        LeerRam(ramUsada, ramTotal);
         inicio += paso;
     }
 
@@ -82,8 +143,6 @@ DECL_HOOKv(Dibujo2D)
     else if (hzMax > 0) snprintf(texto, sizeof(texto), "%d FPS - %dHz", fps, hzMax);
     else snprintf(texto, sizeof(texto), "%d FPS", fps);
 
-    unsigned short gxt[64];
-    AsciiToGxtChar(texto, gxt);
     SetScale(1.0f);
     Color blanco = {255, 255, 255, 255};
     SetColor(&blanco);
@@ -91,7 +150,13 @@ DECL_HOOKv(Dibujo2D)
     SetOrientation(1); // izquierda
     SetProportional(1);
     SetEdge(1);
-    PrintString(30.0f, 10.0f, gxt);
+    Linea(10.0f, texto);
+    snprintf(texto, sizeof(texto), "CPU %d%%", cpu);
+    Linea(35.0f, texto);
+    snprintf(texto, sizeof(texto), "RAM %.1f/%.1f GB", ramUsada, ramTotal);
+    Linea(60.0f, texto);
+    snprintf(texto, sizeof(texto), "GPU %s", gpu);
+    Linea(85.0f, texto);
     RenderFontBuffer();
 }
 

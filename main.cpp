@@ -4,13 +4,13 @@
 #include <time.h>
 #include <stdio.h>
 
-MYMOD(net.kennedy.fpshz, FPSHz, 0.2, Kennedy)
+MYMOD(net.kennedy.fpshz, FPSHz, 0.3, Kennedy)
 
 struct Color { unsigned char r, g, b, a; };
 
 void (*AsciiToGxtChar)(const char*, unsigned short*);
 void (*SetScale)(float);
-void (*SetColor)(Color);
+void (*SetColor)(const Color*); // CRGBA se pasa por puntero
 void (*SetFontStyle)(unsigned char);
 void (*SetOrientation)(unsigned char);
 void (*SetProportional)(unsigned char);
@@ -85,7 +85,8 @@ DECL_HOOKv(Dibujo2D)
     unsigned short gxt[64];
     AsciiToGxtChar(texto, gxt);
     SetScale(1.0f);
-    SetColor({255, 255, 255, 255});
+    Color blanco = {255, 255, 255, 255};
+    SetColor(&blanco);
     SetFontStyle(1);
     SetOrientation(1); // izquierda
     SetProportional(1);

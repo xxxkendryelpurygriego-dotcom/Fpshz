@@ -4,7 +4,7 @@
 #include <time.h>
 #include <stdio.h>
 
-MYMOD(net.kennedy.fpshz, FPSHz, 0.1, Kennedy)
+MYMOD(net.kennedy.fpshz, FPSHz, 0.2, Kennedy)
 
 struct Color { unsigned char r, g, b, a; };
 
@@ -62,9 +62,9 @@ static double Ahora()
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
-DECL_HOOKv(HudDraw)
+DECL_HOOKv(Dibujo2D)
 {
-    HudDraw();
+    Dibujo2D();
 
     static double inicio = Ahora();
     static int cuadros = 0, fps = 0;
@@ -114,9 +114,9 @@ extern "C" void OnModLoad()
     BUSCAR(PrintString, "_ZN5CFont11PrintStringEffPt");
     BUSCAR(RenderFontBuffer, "_ZN5CFont16RenderFontBufferEv");
 
-    uintptr_t hud = aml->GetSym(juego, "_ZN4CHud4DrawEv");
+    uintptr_t hud = aml->GetSym(juego, "_Z13Render2dStuffv");
     if (!hud) return;
 
     hzMax = LeerHz();
-    HOOK(HudDraw, hud);
+    HOOK(Dibujo2D, hud);
 }

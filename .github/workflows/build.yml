@@ -1,0 +1,20 @@
+name: Compilar FPSHz
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar
+        run: |
+          mkdir jni
+          cp main.cpp Android.mk Application.mk jni/
+          git clone --depth 1 https://github.com/RusJJ/AndroidModLoader aml
+          H=$(find aml -name amlmod.h -path '*mod/amlmod.h' | head -n 1)
+          cp -r "$(dirname "$H")" jni/mod
+      - name: Compilar
+        run: $ANDROID_NDK_LATEST_HOME/ndk-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libFPSHz
+          path: libs/armeabi-v7a/libFPSHz.so
